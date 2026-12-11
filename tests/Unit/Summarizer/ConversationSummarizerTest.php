@@ -70,6 +70,23 @@ PROMPT;
         self::assertTrue($result['changed']);
     }
 
+    public function testAnEmptyAnswerIsNotReportedAsAbsorbed(): void
+    {
+        // {} keeps both prior fields; it used to come back changed=true, so the
+        // caller would drop turns that were never folded (review, assistant#1).
+        $provider = new CapturingProvider(new LlmResponse('{}', true));
+        $summarizer = new ConversationSummarizer(new PromptRenderer(), $this->catalog());
+
+        $result = $summarizer->summarize($provider, 'prior', 'intent', [
+            ['role' => 'user', 'content' => 'do the thing'],
+        ]);
+
+        self::assertNotNull($provider->lastRequest, 'the provider was asked');
+        self::assertFalse($result['changed']);
+        self::assertSame('prior', $result['summary']);
+        self::assertSame('intent', $result['active_intent']);
+    }
+
     public function testEmptyBatchReturnsPriorWithoutCallingProvider(): void
     {
         $provider = new CapturingProvider(new LlmResponse('{}', true));

@@ -60,6 +60,23 @@ final class PlannerToolSchemaTest extends TestCase
         self::assertSame(['prompt'], $designSkin['parameters']['required']);
     }
 
+    public function test_a_flag_input_is_declared_boolean(): void
+    {
+        // SkillRegistry writes 'flag' for a boolean input and a console switch
+        // (review, assistant#1): it was declared STRING.
+        $manifest = (new SkillManifest('test', 'now', [
+            $this->skill('cache:clear', inputs: [
+                'force' => ['type' => 'flag', 'required' => false, 'description' => 'Skip the check.'],
+                'tag' => ['type' => 'string', 'required' => false, 'description' => 'One tag.'],
+            ]),
+        ]))->forChannels(['web']);
+
+        $declaration = $this->declarationNamed($this->schema->declarationsFor($manifest), 'cache_clear');
+
+        self::assertSame('BOOLEAN', $declaration['parameters']['properties']['force']['type']);
+        self::assertSame('STRING', $declaration['parameters']['properties']['tag']['type'], 'a string input stays a string');
+    }
+
     public function test_no_input_skill_gets_a_bare_object_schema(): void
     {
         $declarations = $this->schema->declarationsFor($this->manifest);
@@ -103,6 +120,16 @@ final class PlannerToolSchemaTest extends TestCase
         );
         self::assertSame(PlannerResponseType::Refuse, $refuse->type);
         self::assertSame('No.', $refuse->message);
+    }
+
+    public function test_a_numeric_skill_name_maps_back_as_a_string(): void
+    {
+        // "123" is an int array key; mapToolCall threw a TypeError on it (review, assistant#1).
+        $manifest = (new SkillManifest('test', 'now', [$this->skill('123', inputs: [])]))->forChannels(['web']);
+
+        $response = $this->schema->mapToolCall(['name' => '123', 'arguments' => []], $manifest);
+
+        self::assertSame('123', $response->skill);
     }
 
     public function test_unknown_tool_name_refuses_rather_than_guessing(): void

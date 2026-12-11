@@ -188,7 +188,8 @@ final class PlannerToolSchema
     {
         $canonical = array_search($toolName, $this->assignedNames($manifest), true);
         if ($canonical !== false) {
-            return $canonical;
+            // A numeric skill name ("123") is an int array key (review, assistant#1).
+            return (string) $canonical;
         }
 
         // Fall back to the manifest's own drift-tolerant lookup (handles case /
@@ -258,7 +259,9 @@ final class PlannerToolSchema
         return match (strtolower($inputType)) {
             'int', 'integer' => 'INTEGER',
             'float', 'double', 'number' => 'NUMBER',
-            'bool', 'boolean' => 'BOOLEAN',
+            // 'flag': what SkillRegistry writes for a boolean input and a
+            // console switch (review, assistant#1).
+            'bool', 'boolean', 'flag' => 'BOOLEAN',
             'array', 'list' => 'ARRAY',
             default => 'STRING',
         };

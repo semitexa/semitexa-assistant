@@ -48,8 +48,15 @@ final class AiAssistantCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $provider = $this->providers->provider();
         $io = new SymfonyStyle($input, $output);
+        // ask() answers null at once without a terminal: the conversation loop
+        // spun forever on `ai --no-interaction` (review, assistant#1).
+        if (!$input->isInteractive()) {
+            $io->error('ai is a conversation and needs a terminal; run it without --no-interaction.');
+
+            return Command::FAILURE;
+        }
+        $provider = $this->providers->provider();
         $dryRun = (bool) $input->getOption('dry-run');
         $autoConfirm = (bool) $input->getOption('yes');
 
@@ -236,6 +243,10 @@ final class AiAssistantCommand extends Command
                 $io->success('Skill executed successfully (exit code 0).');
             } else {
                 $io->warning(sprintf('Skill exited with code %d.', $result->exitCode));
+                // The reason a skill failed is in error, not in output (review, assistant#1).
+                if ($result->error !== null && $result->error !== '') {
+                    $io->text('Error: ' . $result->error);
+                }
             }
             if ($result->output !== '') {
                 $io->text($result->output);

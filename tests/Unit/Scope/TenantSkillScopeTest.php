@@ -148,6 +148,9 @@ final class TenantSkillScopeTest extends TestCase
         self::assertTrue(TenantSkillScope::isOperatorOnly(PositionalOperatorOnlySkillFixture::class), 'a positional true is not missed');
         self::assertFalse(TenantSkillScope::isOperatorOnly(EverybodysSkillFixture::class));
         self::assertFalse(TenantSkillScope::isOperatorOnly(ExplicitlyEverybodysSkillFixture::class));
+        // An argument that cannot be read fails closed instead of throwing out
+        // of the whole tenant manifest (review, assistant#1).
+        self::assertTrue(TenantSkillScope::isOperatorOnly(UnreadableArgumentSkillFixture::class));
         self::assertTrue(TenantSkillScope::isOperatorOnly(OperatorOnlyToolFixture::class), 'an #[AsTool] says it too');
         self::assertTrue(TenantSkillScope::isOperatorOnly(OperatorOnlyAppFixture::class), 'an #[AsApp] says it too');
     }
@@ -196,6 +199,12 @@ final class OperatorOnlySkillFixture
 
 #[AsAiSkill(true, 'positional', null, null, AiRiskLevel::Low, AiConfirmationMode::Never, false, AiArgumentPolicy::None, [], [], AiExecutionKind::DirectCommand, ['ui'], 'fixture-positional', null, null, [], true)]
 final class PositionalOperatorOnlySkillFixture
+{
+}
+
+// @phpstan-ignore constant.notFound (the constant is missing on purpose: reading the argument throws)
+#[AsAiSkill(name: SEMITEXA_ASSISTANT_FIXTURE_UNDEFINED_NAME, channels: ['ui'])]
+final class UnreadableArgumentSkillFixture
 {
 }
 

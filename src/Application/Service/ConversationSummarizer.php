@@ -100,6 +100,12 @@ final class ConversationSummarizer
         $summary = is_scalar($decoded['summary'] ?? null) ? trim((string) $decoded['summary']) : '';
         $intent = is_scalar($decoded['active_intent'] ?? null) ? trim((string) $decoded['active_intent']) : '';
 
+        // Nothing usable came back ({} or blanks): the batch was not folded,
+        // so do not report it absorbed (review, assistant#1).
+        if ($summary === '' && $intent === '') {
+            return $prior;
+        }
+
         // Never let a degenerate empty summary/intent erase real prior context —
         // a missing key and an explicit "" both decode to '' here, so an omitted
         // active_intent can't be told apart from the model's deliberate "no
