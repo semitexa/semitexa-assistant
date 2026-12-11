@@ -123,7 +123,15 @@ final class TenantSkillScope
         }
 
         $ref = new \ReflectionClass($class);
-        foreach ([...$ref->getAttributes(AsTool::class), ...$ref->getAttributes(AsApp::class), ...$ref->getAttributes(AsAiSkill::class, \ReflectionAttribute::IS_INSTANCEOF)] as $attribute) {
+        // IS_INSTANCEOF autoloads every attribute on the class; one whose class
+        // cannot load throws here. Fail closed, not out of the whole tenant
+        // manifest (review, assistant#1).
+        try {
+            $attributes = [...$ref->getAttributes(AsTool::class), ...$ref->getAttributes(AsApp::class), ...$ref->getAttributes(AsAiSkill::class, \ReflectionAttribute::IS_INSTANCEOF)];
+        } catch (\Throwable) {
+            return true;
+        }
+        foreach ($attributes as $attribute) {
             // An argument that cannot be read (an undefined constant) fails
             // closed, as an attribute that cannot be built does below; it
             // used to throw out of the whole tenant manifest (review, assistant#1).

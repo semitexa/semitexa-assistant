@@ -151,6 +151,19 @@ final class TenantSkillScopeTest extends TestCase
         // An argument that cannot be read fails closed instead of throwing out
         // of the whole tenant manifest (review, assistant#1).
         self::assertTrue(TenantSkillScope::isOperatorOnly(UnreadableArgumentSkillFixture::class));
+        // So does a class carrying an attribute whose class cannot load: its
+        // file is found, its parent is not, so autoloading it throws.
+        $loader = static function (string $class): void {
+            if ($class === 'Semitexa\\Assistant\\Tests\\Fixtures\\AttributeOnAMissingBase') {
+                require __DIR__ . '/../../Fixtures/AttributeOnAMissingBase.php';
+            }
+        };
+        spl_autoload_register($loader);
+        try {
+            self::assertTrue(TenantSkillScope::isOperatorOnly(BrokenAttributeToolFixture::class));
+        } finally {
+            spl_autoload_unregister($loader);
+        }
         self::assertTrue(TenantSkillScope::isOperatorOnly(OperatorOnlyToolFixture::class), 'an #[AsTool] says it too');
         self::assertTrue(TenantSkillScope::isOperatorOnly(OperatorOnlyAppFixture::class), 'an #[AsApp] says it too');
     }
@@ -205,6 +218,13 @@ final class PositionalOperatorOnlySkillFixture
 // @phpstan-ignore constant.notFound (the constant is missing on purpose: reading the argument throws)
 #[AsAiSkill(name: SEMITEXA_ASSISTANT_FIXTURE_UNDEFINED_NAME, channels: ['ui'])]
 final class UnreadableArgumentSkillFixture
+{
+}
+
+#[AsTool(name: 'fixture-broken-attribute', description: 'Carries an attribute that cannot load.')]
+// @phpstan-ignore class.notFound (its parent is missing on purpose)
+#[\Semitexa\Assistant\Tests\Fixtures\AttributeOnAMissingBase]
+final class BrokenAttributeToolFixture
 {
 }
 
