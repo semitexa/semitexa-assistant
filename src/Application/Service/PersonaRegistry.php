@@ -58,12 +58,12 @@ final class PersonaRegistry
             return;
         }
 
-        foreach ($this->classDiscovery()->findClassesWithAttribute(AsAiPersona::class) as $class) {
+        foreach ($this->classDiscovery()->findClassesWithAttributeInstanceof(AsAiPersona::class) as $class) {
             if (!class_exists($class)) {
                 continue;
             }
             $ref = new ReflectionClass($class);
-            $attributes = $ref->getAttributes(AsAiPersona::class);
+            $attributes = $ref->getAttributes(AsAiPersona::class, \ReflectionAttribute::IS_INSTANCEOF);
             if ($attributes === []) {
                 continue;
             }

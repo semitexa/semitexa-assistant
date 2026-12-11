@@ -47,7 +47,9 @@ final class SkillRegistry
         $classes = array_values(array_unique(array_merge(
             $discovery->findClassesWithAttribute(AsTool::class),
             $discovery->findClassesWithAttribute(AsApp::class),
-            $discovery->findClassesWithAttribute(AsAiSkill::class),
+            // Instanceof: a class still written #[Semitexa\Llm\Attribute\AsAiSkill]
+            // carries the alias the llm shim declares, which a name match misses.
+            $discovery->findClassesWithAttributeInstanceof(AsAiSkill::class),
         )));
 
         return $classes;
@@ -161,7 +163,7 @@ final class SkillRegistry
                 return false;
             }
 
-            return (new ReflectionClass($class))->getAttributes($attribute) !== [];
+            return (new ReflectionClass($class))->getAttributes($attribute, \ReflectionAttribute::IS_INSTANCEOF) !== [];
         } catch (\Throwable) {
             return false;
         }
@@ -262,7 +264,7 @@ final class SkillRegistry
             }
             $ref = new ReflectionClass($className);
 
-            $skillAttrs = $ref->getAttributes(AsAiSkill::class);
+            $skillAttrs = $ref->getAttributes(AsAiSkill::class, \ReflectionAttribute::IS_INSTANCEOF);
             if ($skillAttrs === []) {
                 return null;
             }

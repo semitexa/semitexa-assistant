@@ -174,6 +174,12 @@ final class ToolsReadAsSkillsTest extends TestCase
                     default => [],
                 };
             }
+
+            // AsAiSkill is found by instanceof, so its old llm name (an alias) counts.
+            public function findClassesWithAttributeInstanceof(string $attributeParentClass): array
+            {
+                return $this->findClassesWithAttribute($attributeParentClass);
+            }
         };
 
         self::assertSame(
