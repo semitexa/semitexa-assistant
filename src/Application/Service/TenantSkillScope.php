@@ -5,10 +5,17 @@ declare(strict_types=1);
 namespace Semitexa\Assistant\Application\Service;
 
 use Semitexa\Core\Attribute\AsService;
+use Semitexa\Core\Attribute\InjectAsReadonly;
+use Semitexa\Core\Attribute\WorkerState;
 use Semitexa\Core\Discovery\ClassDiscovery;
+use Semitexa\Core\Tool\AppAccessDecision;
+use Semitexa\Core\Tool\AppAccessInterface;
+use Semitexa\Core\Tool\AppAccessRule;
+use Semitexa\Core\Tool\AppCatalog;
 use Semitexa\Core\Tool\AsApp;
 use Semitexa\Core\Tool\AsTool;
 use Semitexa\Core\Tool\ToolTenantScope;
+use Semitexa\Core\Tool\UnknownAppException;
 use Semitexa\Assistant\Attribute\AsAiSkill;
 use Semitexa\Assistant\Domain\Model\ScopedSkillManifest;
 use Semitexa\Assistant\Domain\Model\SkillManifest;
@@ -38,10 +45,24 @@ use Semitexa\Assistant\Domain\Model\SkillScope;
  * The module rule is core's {@see ToolTenantScope::moduleAllows()}, the one
  * the MCP endpoint applies to tools, so a skill and a tool of one module are
  * scoped alike.
+ *
+ * A skill that is an app, or part of one, follows what the site says about that
+ * app ({@see AppAccessRule::decideForSite()}): off takes it out of the manifest
+ * whatever its module, on puts it in even for a project module never listed for
+ * the tenant, and a site that says nothing leaves the module rule. A restricted
+ * app stays in: the manifest is the site's and has no person, so whoever runs a
+ * skill for one asks {@see AppAccessRule::decide()} for them.
  */
 #[AsService]
 final class TenantSkillScope
 {
+    #[WorkerState('The apps of the running code and which app a skill belongs to: derived from code, read once per worker; holds no request data.')]
+    private static ?AppCatalog $apps = null;
+
+    /** Where each site's app state is kept (semitexa/platform-user); absent in an install that keeps none. */
+    #[InjectAsReadonly(optional: true)]
+    protected AppAccessInterface $appAccess;
+
     /**
      * The skills this scope owns that are exposed on at least one of $channels.
      *
@@ -75,11 +96,7 @@ final class TenantSkillScope
 
     private function buildFor(SkillScope $scope): SkillManifest
     {
-        $discovery = new ClassDiscovery();
-
-        return (new SkillRegistry($discovery))->buildManifestFromClasses(
-            $this->classesFor($scope, $discovery),
-        );
+        return (new SkillRegistry(new ClassDiscovery()))->buildManifestFromClasses($this->classesFor($scope));
     }
 
     /**
@@ -87,9 +104,7 @@ final class TenantSkillScope
      */
     public function classesFor(SkillScope $scope, ?ClassDiscovery $discovery = null): array
     {
-        $discovery ??= new ClassDiscovery();
-
-        $all = SkillRegistry::skillClasses($discovery);
+        $all = SkillRegistry::skillClasses($discovery ?? new ClassDiscovery());
 
         if ($scope->unrestricted) {
             return $all;
@@ -99,8 +114,30 @@ final class TenantSkillScope
         $modules = new ToolTenantScope();
 
         $kept = [];
+        $apps = $discovery === null ? self::$apps ??= new AppCatalog() : new AppCatalog($discovery);
+        $rule = new AppAccessRule(isset($this->appAccess) ? $this->appAccess : null);
+        /** @var array<string, AppAccessDecision> $said by app name: one read per app per manifest */
+        $said = [];
         foreach ($all as $class) {
-            if (!self::isOperatorOnly($class) && $modules->moduleAllows($class, $tenantId)) {
+            if (self::isOperatorOnly($class)) {
+                continue;
+            }
+            $moduleRule = $modules->moduleAllows($class, $tenantId);
+            try {
+                $app = $apps->appOf($class);
+            } catch (UnknownAppException) {
+                continue; // part of an app nobody can vouch for: AppCatalog::problems() names it
+            }
+            if ($app !== null) {
+                $asApp = $apps->find($app);
+                if ($asApp === null) {
+                    continue;
+                }
+                // The root site's rows are kept under '', the name CallerToolProvider and platform-user give it.
+                $said[$app] ??= $rule->decideForSite($asApp, $tenantId === 'default' ? '' : $tenantId);
+                $moduleRule = $said[$app]->opens($moduleRule);
+            }
+            if ($moduleRule) {
                 $kept[] = $class;
             }
         }
