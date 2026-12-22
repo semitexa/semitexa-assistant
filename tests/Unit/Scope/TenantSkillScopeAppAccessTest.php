@@ -142,13 +142,13 @@ final class ShopAppFixture
 {
 }
 
-#[AsTool(name: 'shop-tool-fixture', description: 'Part of the shop.')]
+#[AsTool(name: 'shop-tool-fixture', summary: 'Part of the shop.')]
 #[PartOfApp(ShopAppFixture::class)]
 final class ShopToolFixture
 {
 }
 
-#[AsTool(name: 'loose-tool-fixture', description: 'No app\'s.')]
+#[AsTool(name: 'loose-tool-fixture', summary: 'No app\'s.')]
 final class LooseToolFixture
 {
 }
