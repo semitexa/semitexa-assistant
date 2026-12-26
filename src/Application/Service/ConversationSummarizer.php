@@ -101,10 +101,10 @@ final class ConversationSummarizer
             return ['why' => 'its answer is no JSON, or was cut short'] + $prior;
         }
 
-        $summary = is_scalar($decoded['summary'] ?? null) ? trim((string) $decoded['summary']) : '';
+        $summary = is_string($decoded['summary'] ?? null) ? trim($decoded['summary']) : '';
         // Null = left out, or no text: nothing is known of the task then, and the earlier one stays. An empty
         // text is the model's answer that there is none any more (the prompt asks for it), and lets it go.
-        $intent = is_scalar($decoded['active_intent'] ?? null) ? trim((string) $decoded['active_intent']) : null;
+        $intent = is_string($decoded['active_intent'] ?? null) ? trim($decoded['active_intent']) : null;
 
         // Nothing usable came back ({} or blanks): the batch was not folded,
         // so do not report it absorbed (review, assistant#1).

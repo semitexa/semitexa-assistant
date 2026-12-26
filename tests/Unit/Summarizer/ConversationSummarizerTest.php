@@ -121,6 +121,8 @@ PROMPT;
         yield 'left out' => ['{"summary":"tickets are ordered"}', 'tickets are ordered', 'order the tickets'];
         yield 'null' => ['{"summary":"tickets are ordered","active_intent":null}', 'tickets are ordered', 'order the tickets'];
         yield 'no text' => ['{"summary":"tickets are ordered","active_intent":["none"]}', 'tickets are ordered', 'order the tickets'];
+        yield 'false, which is no text either' => ['{"summary":"tickets are ordered","active_intent":false}', 'tickets are ordered', 'order the tickets'];
+        yield 'a summary that is no text' => ['{"summary":true,"active_intent":"book a hotel"}', 'prior', 'book a hotel'];
         yield 'a focus alone' => ['{"active_intent":"book a hotel"}', 'prior', 'book a hotel'];
     }
 
