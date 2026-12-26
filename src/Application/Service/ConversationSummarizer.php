@@ -47,11 +47,15 @@ final class ConversationSummarizer
 
     /**
      * @param list<array{role: string, content: string}> $agingTurns oldest → newest
-     * @return array{summary: string, active_intent: string, changed: bool}
+     * @return array{summary: string, active_intent: string, changed: bool, why: string}
      *         `changed` is false whenever the PRIOR summary is handed back
      *         unmodified (empty batch or any provider/parse failure) — callers
      *         MUST check it before treating the aging turns as absorbed, or a
      *         transient failure silently drops that slice of the conversation.
+     *         `why` is then the reason, for the caller's log: the kind of the
+     *         provider's failure, or what is wrong with its answer. Never a word
+     *         of the conversation, nor of the provider's own error; '' when
+     *         there was nothing to fold.
      */
     public function summarize(
         LlmProviderInterface $provider,
@@ -59,7 +63,7 @@ final class ConversationSummarizer
         string $priorIntent,
         array $agingTurns,
     ): array {
-        $prior = ['summary' => $priorSummary, 'active_intent' => $priorIntent, 'changed' => false];
+        $prior = ['summary' => $priorSummary, 'active_intent' => $priorIntent, 'changed' => false, 'why' => ''];
 
         if ($agingTurns === []) {
             return $prior;
@@ -89,33 +93,31 @@ final class ConversationSummarizer
         ));
 
         if (!$response->success) {
-            return $prior;
+            return ['why' => $response->failure->value ?? 'the provider failed'] + $prior;
         }
 
         $decoded = (new Planner())->extractJson(trim($response->content));
         if (!is_array($decoded)) {
-            return $prior;
+            return ['why' => 'its answer is no JSON, or was cut short'] + $prior;
         }
 
-        $summary = is_scalar($decoded['summary'] ?? null) ? trim((string) $decoded['summary']) : '';
-        $intent = is_scalar($decoded['active_intent'] ?? null) ? trim((string) $decoded['active_intent']) : '';
+        $summary = is_string($decoded['summary'] ?? null) ? trim($decoded['summary']) : '';
+        // Null = left out, or no text: nothing is known of the task then, and the earlier one stays. An empty
+        // text is the model's answer that there is none any more (the prompt asks for it), and lets it go.
+        $intent = is_string($decoded['active_intent'] ?? null) ? trim($decoded['active_intent']) : null;
 
         // Nothing usable came back ({} or blanks): the batch was not folded,
         // so do not report it absorbed (review, assistant#1).
-        if ($summary === '' && $intent === '') {
-            return $prior;
+        if ($summary === '' && ($intent ?? '') === '') {
+            return ['why' => 'its answer holds no summary'] + $prior;
         }
 
-        // Never let a degenerate empty summary/intent erase real prior context —
-        // a missing key and an explicit "" both decode to '' here, so an omitted
-        // active_intent can't be told apart from the model's deliberate "no
-        // ongoing task" signal. Falling back to the prior value on either is the
-        // safe read: the worst case is one stale turn's lag, not silently losing
-        // a real in-progress intent to a model that simply left the field out.
         return [
+            // An empty summary never erases the earlier one: a conversation always has something to say of it.
             'summary' => $summary !== '' ? $summary : $priorSummary,
-            'active_intent' => $intent !== '' ? $intent : $priorIntent,
+            'active_intent' => $intent ?? $priorIntent,
             'changed' => true,
+            'why' => '',
         ];
     }
 
