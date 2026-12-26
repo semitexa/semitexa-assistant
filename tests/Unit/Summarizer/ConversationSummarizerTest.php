@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Semitexa\Assistant\Tests\Unit\Summarizer;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Semitexa\Assistant\Application\Service\ConversationSummarizer;
 use Semitexa\Assistant\Application\Prompt\ConversationSummaryPrompt;
 use Semitexa\Llm\Domain\Contract\LlmProviderInterface;
+use Semitexa\Llm\Domain\Enum\LlmFailure;
 use Semitexa\Llm\Domain\Model\LlmRequest;
 use Semitexa\Llm\Domain\Model\LlmResponse;
 use Semitexa\Prompt\Application\Service\PromptRegistry;
@@ -97,6 +99,52 @@ PROMPT;
         self::assertNull($provider->lastRequest);
         self::assertFalse($result['changed']);
         self::assertSame('prior', $result['summary']);
+        self::assertSame('', $result['why'], 'nothing failed');
+    }
+
+    /** What the person was at stood in every later message as their current focus, for good (tk-assistant-finished-focus-is-kept). */
+    #[DataProvider('focuses')]
+    public function testAFocusIsLetGoWhenTheModelSaysThereIsNoneAndKeptWhenItSaysNothing(string $answer, string $summary, string $focus): void
+    {
+        $result = (new ConversationSummarizer(new PromptRenderer(), $this->catalog()))
+            ->summarize(new CapturingProvider(new LlmResponse($answer, true)), 'prior', 'order the tickets', [['role' => 'user', 'content' => 'thanks, all done']]);
+
+        self::assertSame(['summary' => $summary, 'active_intent' => $focus, 'changed' => true, 'why' => ''], $result);
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function focuses(): iterable
+    {
+        yield 'over' => ['{"summary":"tickets are ordered","active_intent":""}', 'tickets are ordered', ''];
+        yield 'over, in blanks' => ['{"summary":"tickets are ordered","active_intent":"  "}', 'tickets are ordered', ''];
+        yield 'another one' => ['{"summary":"tickets are ordered","active_intent":"book a hotel"}', 'tickets are ordered', 'book a hotel'];
+        yield 'left out' => ['{"summary":"tickets are ordered"}', 'tickets are ordered', 'order the tickets'];
+        yield 'null' => ['{"summary":"tickets are ordered","active_intent":null}', 'tickets are ordered', 'order the tickets'];
+        yield 'no text' => ['{"summary":"tickets are ordered","active_intent":["none"]}', 'tickets are ordered', 'order the tickets'];
+        yield 'a focus alone' => ['{"active_intent":"book a hotel"}', 'prior', 'book a hotel'];
+    }
+
+    /** The log said that a conversation could not be summarised, and not why (tk-assistant-summary-says-why-it-failed). */
+    #[DataProvider('failures')]
+    public function testASummaryThatCannotBeMadeSaysWhyAndNothingOfWhatWasSaid(LlmResponse $answer, string $why): void
+    {
+        $result = (new ConversationSummarizer(new PromptRenderer(), $this->catalog()))
+            ->summarize(new CapturingProvider($answer), 'prior', 'intent', [['role' => 'user', 'content' => 'my secret plan']]);
+
+        self::assertSame(['summary' => 'prior', 'active_intent' => 'intent', 'changed' => false, 'why' => $why], ['summary' => $result['summary'], 'active_intent' => $result['active_intent'], 'changed' => $result['changed'], 'why' => $result['why']]);
+    }
+
+    /** @return iterable<string, array{LlmResponse, string}> */
+    public static function failures(): iterable
+    {
+        yield 'a refused key' => [LlmResponse::failed('The key made-up-key is not valid', LlmFailure::Unauthorized), 'unauthorized'];
+        yield 'a failure of no known kind' => [new LlmResponse('', false, 'my secret plan was too much'), 'the provider failed'];
+        yield 'an answer that was cut' => [new LlmResponse('{"summary":"my secret pl', true), 'its answer is no JSON, or was cut short'];
+        yield 'words of its own' => [new LlmResponse('You told me my secret plan.', true), 'its answer is no JSON, or was cut short'];
+        yield 'nothing' => [new LlmResponse('', true), 'its answer is no JSON, or was cut short'];
+        yield 'an empty map' => [new LlmResponse('{}', true), 'its answer holds no summary'];
+        yield 'blanks' => [new LlmResponse('{"summary":" ","active_intent":""}', true), 'its answer holds no summary'];
+        yield 'another map' => [new LlmResponse('{"text":"my secret plan"}', true), 'its answer holds no summary'];
     }
 
     private function catalog(): PromptRepositoryInterface
