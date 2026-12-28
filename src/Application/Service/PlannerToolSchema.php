@@ -140,10 +140,13 @@ final class PlannerToolSchema
         $properties = [];
         $required = [];
         foreach ($skill->inputs as $inputName => $meta) {
-            $properties[$inputName] = [
-                'type' => self::schemaType($meta['type']),
-                'description' => $meta['description'],
-            ];
+            $type = self::schemaType($meta['type']);
+            $properties[$inputName] = ['type' => $type, 'description' => $meta['description']];
+            if ($type === 'ARRAY') {
+                // Gemini refuses the whole request for a list that does not say what is in it, and with
+                // it every message, while the skill is offered. A console option's values are strings.
+                $properties[$inputName]['items'] = ['type' => self::schemaType($meta['items'] ?? 'string')];
+            }
             if ($meta['required']) {
                 $required[] = $inputName;
             }

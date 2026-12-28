@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Semitexa\Assistant\Tests\Unit\Registry;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Semitexa\Core\Attribute\AsCommand;
@@ -12,7 +13,9 @@ use Semitexa\Core\Tool\AsTool;
 use Semitexa\Core\Tool\ToolCall;
 use Semitexa\Core\Tool\ToolConfirmation;
 use Semitexa\Core\Tool\ToolInterface;
+use Semitexa\Core\Tool\ToolRegistry;
 use Semitexa\Core\Tool\ToolResult;
+use Semitexa\Assistant\Application\Service\PlannerToolSchema;
 use Semitexa\Assistant\Application\Service\SkillExecutor;
 use Semitexa\Assistant\Application\Service\SkillRegistry;
 use Semitexa\Assistant\Attribute\AsAiSkill;
@@ -147,6 +150,59 @@ final class ToolsReadAsSkillsTest extends TestCase
         $classes = ['Semitexa\\Llm\\Tests\\Unit\\Registry\\NoSuchToolClass', ToolsFixtureCounter::class];
 
         self::assertSame(['tools-fixture-counter'], array_map(static fn (SkillEntry $e): string => $e->name, (new SkillRegistry())->buildManifestFromClasses($classes)->skills));
+    }
+
+    /** Gemini refuses a list that does not say what it holds, with the whole request. */
+    #[Test]
+    public function a_list_input_reaches_the_planner_with_the_type_of_what_is_in_it(): void
+    {
+        $manifest = (new SkillRegistry())->buildManifestFromClasses([ListsTool::class]);
+        $declarations = (new PlannerToolSchema())->declarationsFor($manifest->forChannels(['web']));
+        $properties = array_column($declarations, 'parameters', 'name')['orders.pick']['properties'] ?? null;
+
+        self::assertSame([
+            'ids' => ['type' => 'ARRAY', 'description' => 'Order numbers.', 'items' => ['type' => 'INTEGER']],
+            'tags' => ['type' => 'ARRAY', 'description' => '', 'items' => ['type' => 'STRING']],
+            'paid' => ['type' => 'ARRAY', 'description' => '', 'items' => ['type' => 'BOOLEAN']],
+            'note' => ['type' => 'STRING', 'description' => ''],
+        ], $properties);
+    }
+
+    /** @return iterable<string, array{class-string}> */
+    public static function toolsWithNoFlatInput(): iterable
+    {
+        yield 'a list of objects' => [ListOfObjectsTool::class];
+        yield 'a list of lists' => [ListOfListsTool::class];
+        yield 'a list of objects or nothing' => [ListOfObjectsOrNothingTool::class];
+        yield 'an object or a text' => [ObjectOrTextTool::class];
+        yield 'a text or a list' => [TextOrListTool::class];
+        yield 'a flag or a number: "false" is neither' => [FlagOrNumberTool::class];
+    }
+
+    /** @param class-string $tool */
+    #[Test]
+    #[DataProvider('toolsWithNoFlatInput')]
+    public function a_tool_with_an_input_the_planner_cannot_be_told_of_stays_off_the_assistant(string $tool): void
+    {
+        self::assertCount(1, (new ToolRegistry())->fromClasses([$tool]), 'a good tool, which MCP offers');
+        self::assertSame([], (new SkillRegistry())->buildManifestFromClasses([$tool])->skills);
+    }
+
+    /** A schema may name several types. Read as a string, a list of numbers or nothing was asked for as text (review, assistant#4). */
+    #[Test]
+    public function an_input_of_several_types_is_offered_as_the_one_that_fits(): void
+    {
+        $manifest = (new SkillRegistry())->buildManifestFromClasses([SeveralTypesTool::class]);
+        $declarations = (new PlannerToolSchema())->declarationsFor($manifest->forChannels(['web']));
+        $properties = array_column($declarations, 'parameters', 'name')['orders.find']['properties'] ?? null;
+
+        self::assertSame([
+            'ids' => ['type' => 'ARRAY', 'description' => '', 'items' => ['type' => 'INTEGER']],
+            'page' => ['type' => 'INTEGER', 'description' => ''],
+            'sums' => ['type' => 'ARRAY', 'description' => '', 'items' => ['type' => 'NUMBER']],
+            'key' => ['type' => 'STRING', 'description' => ''],
+            'nothing' => ['type' => 'STRING', 'description' => ''],
+        ], $properties);
     }
 
     #[Test]
@@ -396,4 +452,127 @@ final class ToolsFixtureAppWithArguments
 #[AsAiSkill(name: 'ToolsFixtureLegacyUiWithArguments', channels: ['ui'], confirmation: AiConfirmationMode::Never, riskLevel: AiRiskLevel::Low, argumentPolicy: 'allowlisted', exposeArguments: ['name', 'ref'], argumentHints: ['name' => 'The page as named.', 'ref' => 'Exact ref.'], entry: '/fixture/legacy-args')]
 final class ToolsFixtureLegacyUiWithArguments
 {
+}
+
+#[AsTool(
+    name: 'orders.pick',
+    summary: 'Picks orders.',
+    inputSchema: ['properties' => [
+        'ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Order numbers.'],
+        'tags' => ['type' => 'array'],
+        'paid' => ['type' => 'array', 'items' => ['type' => 'boolean']],
+        'note' => ['type' => 'string'],
+    ]],
+    surfaces: ['web'],
+)]
+final class ListsTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.change',
+    summary: 'Changes orders.',
+    inputSchema: ['properties' => ['changes' => ['type' => 'array', 'items' => ['type' => 'object']]]],
+    surfaces: ['web'],
+)]
+final class ListOfObjectsTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.table',
+    summary: 'Takes a table.',
+    inputSchema: ['properties' => ['rows' => ['type' => 'array', 'items' => ['type' => 'array', 'items' => ['type' => 'string']]]]],
+    surfaces: ['web'],
+)]
+final class ListOfListsTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.find',
+    summary: 'Finds orders.',
+    inputSchema: ['properties' => [
+        'ids' => ['type' => ['array', 'null'], 'items' => ['type' => ['integer', 'null']]],
+        'page' => ['type' => ['null', 'integer']],
+        'sums' => ['type' => 'array', 'items' => ['type' => ['integer', 'number']]],
+        'key' => ['type' => ['integer', 'string']],
+        'nothing' => ['type' => ['null']],
+    ]],
+    surfaces: ['web'],
+)]
+final class SeveralTypesTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.merge',
+    summary: 'Merges orders.',
+    inputSchema: ['properties' => ['changes' => ['type' => 'array', 'items' => ['type' => ['object', 'null']]]]],
+    surfaces: ['web'],
+)]
+final class ListOfObjectsOrNothingTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.filter',
+    summary: 'Filters orders.',
+    inputSchema: ['properties' => ['by' => ['type' => ['string', 'object']]]],
+    surfaces: ['web'],
+)]
+final class ObjectOrTextTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.tag',
+    summary: 'Tags orders.',
+    inputSchema: ['properties' => ['tags' => ['type' => ['string', 'array'], 'items' => ['type' => 'string']]]],
+    surfaces: ['web'],
+)]
+final class TextOrListTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.limit',
+    summary: 'Limits orders.',
+    inputSchema: ['properties' => ['limit' => ['type' => ['boolean', 'integer']]]],
+    surfaces: ['web'],
+)]
+final class FlagOrNumberTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
 }
