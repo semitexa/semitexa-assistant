@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Semitexa\Assistant\Tests\Unit\Registry;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Semitexa\Core\Attribute\AsCommand;
@@ -12,6 +13,7 @@ use Semitexa\Core\Tool\AsTool;
 use Semitexa\Core\Tool\ToolCall;
 use Semitexa\Core\Tool\ToolConfirmation;
 use Semitexa\Core\Tool\ToolInterface;
+use Semitexa\Core\Tool\ToolRegistry;
 use Semitexa\Core\Tool\ToolResult;
 use Semitexa\Assistant\Application\Service\PlannerToolSchema;
 use Semitexa\Assistant\Application\Service\SkillExecutor;
@@ -166,10 +168,24 @@ final class ToolsReadAsSkillsTest extends TestCase
         ], $properties);
     }
 
-    #[Test]
-    public function a_tool_with_a_list_of_objects_or_of_lists_stays_off_the_assistant(): void
+    /** @return iterable<string, array{class-string}> */
+    public static function toolsWithNoFlatInput(): iterable
     {
-        self::assertSame([], (new SkillRegistry())->buildManifestFromClasses([ListOfObjectsTool::class, ListOfListsTool::class, ListOfObjectsOrNothingTool::class, ObjectOrTextTool::class])->skills);
+        yield 'a list of objects' => [ListOfObjectsTool::class];
+        yield 'a list of lists' => [ListOfListsTool::class];
+        yield 'a list of objects or nothing' => [ListOfObjectsOrNothingTool::class];
+        yield 'an object or a text' => [ObjectOrTextTool::class];
+        yield 'a text or a list' => [TextOrListTool::class];
+        yield 'a flag or a number: "false" is neither' => [FlagOrNumberTool::class];
+    }
+
+    /** @param class-string $tool */
+    #[Test]
+    #[DataProvider('toolsWithNoFlatInput')]
+    public function a_tool_with_an_input_the_planner_cannot_be_told_of_stays_off_the_assistant(string $tool): void
+    {
+        self::assertCount(1, (new ToolRegistry())->fromClasses([$tool]), 'a good tool, which MCP offers');
+        self::assertSame([], (new SkillRegistry())->buildManifestFromClasses([$tool])->skills);
     }
 
     /** A schema may name several types. Read as a string, a list of numbers or nothing was asked for as text (review, assistant#4). */
@@ -526,6 +542,34 @@ final class ListOfObjectsOrNothingTool implements ToolInterface
     surfaces: ['web'],
 )]
 final class ObjectOrTextTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.tag',
+    summary: 'Tags orders.',
+    inputSchema: ['properties' => ['tags' => ['type' => ['string', 'array'], 'items' => ['type' => 'string']]]],
+    surfaces: ['web'],
+)]
+final class TextOrListTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.limit',
+    summary: 'Limits orders.',
+    inputSchema: ['properties' => ['limit' => ['type' => ['boolean', 'integer']]]],
+    surfaces: ['web'],
+)]
+final class FlagOrNumberTool implements ToolInterface
 {
     public function call(array $arguments, ToolCall $call): ToolResult
     {

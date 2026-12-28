@@ -75,7 +75,7 @@ final class SkillRegistry
                 // inputs. An object input would reach it as a string without
                 // its constraints, so the tool stays on MCP, which gets the
                 // whole schema, and off the assistant (CodeRabbit, llm#40).
-                StaticLoggerBridge::warning('llm', 'A tool was left out of the assistant: it declares an object input, or a list of objects or lists', [
+                StaticLoggerBridge::warning('llm', 'A tool was left out of the assistant: it declares an object input, a list of objects or lists, or an input of types that no single one stands for', [
                     'class' => $definition->class,
                     'name' => $definition->name,
                 ]);
@@ -412,8 +412,8 @@ final class SkillRegistry
     /**
      * The tool's JSON Schema as the manifest's inputs: a boolean is a flag,
      * as a console switch is, and a list says the type of what is in it. Null
-     * when an input is an object, or a list of objects or of lists, which the
-     * planner's flat schema cannot carry.
+     * when an input is an object, a list of objects or of lists, or of types
+     * that no single one stands for: the planner's flat schema cannot carry it.
      *
      * @return array<string, array{type: string, required: bool, description: string, items?: string}>|null
      */
@@ -449,8 +449,8 @@ final class SkillRegistry
 
     /**
      * The one type a schema's value has. Of several, `null` is left out: the planner gives a value or none. Two kinds
-     * of number are a number, and plain values of different types are sent as text; with an object or a list among
-     * them it is an object, which has no flat form.
+     * of number are a number, and of plain values it is text where the schema takes text. Any other mix has no flat
+     * form, as an object has none: "false" sent for a flag or a number would be neither.
      *
      * @param array<array-key, mixed> $schema
      */
@@ -464,9 +464,10 @@ final class SkillRegistry
 
         return match (true) {
             count($types) === 1 => $types[0],
-            array_intersect($types, ['object', 'array']) !== [] => 'object',
-            $types !== [] && array_diff($types, ['integer', 'number']) === [] => 'number',
-            default => 'string',
+            $types === [] => 'string',
+            array_diff($types, ['integer', 'number']) === [] => 'number',
+            in_array('string', $types, true) && array_intersect($types, ['object', 'array']) === [] => 'string',
+            default => 'object',
         };
     }
 
