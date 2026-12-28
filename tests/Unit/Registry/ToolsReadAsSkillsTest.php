@@ -169,7 +169,24 @@ final class ToolsReadAsSkillsTest extends TestCase
     #[Test]
     public function a_tool_with_a_list_of_objects_or_of_lists_stays_off_the_assistant(): void
     {
-        self::assertSame([], (new SkillRegistry())->buildManifestFromClasses([ListOfObjectsTool::class, ListOfListsTool::class])->skills);
+        self::assertSame([], (new SkillRegistry())->buildManifestFromClasses([ListOfObjectsTool::class, ListOfListsTool::class, ListOfObjectsOrNothingTool::class, ObjectOrTextTool::class])->skills);
+    }
+
+    /** A schema may name several types. Read as a string, a list of numbers or nothing was asked for as text (review, assistant#4). */
+    #[Test]
+    public function an_input_of_several_types_is_offered_as_the_one_that_fits(): void
+    {
+        $manifest = (new SkillRegistry())->buildManifestFromClasses([SeveralTypesTool::class]);
+        $declarations = (new PlannerToolSchema())->declarationsFor($manifest->forChannels(['web']));
+        $properties = array_column($declarations, 'parameters', 'name')['orders.find']['properties'] ?? null;
+
+        self::assertSame([
+            'ids' => ['type' => 'ARRAY', 'description' => '', 'items' => ['type' => 'INTEGER']],
+            'page' => ['type' => 'INTEGER', 'description' => ''],
+            'sums' => ['type' => 'ARRAY', 'description' => '', 'items' => ['type' => 'NUMBER']],
+            'key' => ['type' => 'STRING', 'description' => ''],
+            'nothing' => ['type' => 'STRING', 'description' => ''],
+        ], $properties);
     }
 
     #[Test]
@@ -461,6 +478,54 @@ final class ListOfObjectsTool implements ToolInterface
     surfaces: ['web'],
 )]
 final class ListOfListsTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.find',
+    summary: 'Finds orders.',
+    inputSchema: ['properties' => [
+        'ids' => ['type' => ['array', 'null'], 'items' => ['type' => ['integer', 'null']]],
+        'page' => ['type' => ['null', 'integer']],
+        'sums' => ['type' => 'array', 'items' => ['type' => ['integer', 'number']]],
+        'key' => ['type' => ['integer', 'string']],
+        'nothing' => ['type' => ['null']],
+    ]],
+    surfaces: ['web'],
+)]
+final class SeveralTypesTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.merge',
+    summary: 'Merges orders.',
+    inputSchema: ['properties' => ['changes' => ['type' => 'array', 'items' => ['type' => ['object', 'null']]]]],
+    surfaces: ['web'],
+)]
+final class ListOfObjectsOrNothingTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.filter',
+    summary: 'Filters orders.',
+    inputSchema: ['properties' => ['by' => ['type' => ['string', 'object']]]],
+    surfaces: ['web'],
+)]
+final class ObjectOrTextTool implements ToolInterface
 {
     public function call(array $arguments, ToolCall $call): ToolResult
     {

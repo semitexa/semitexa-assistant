@@ -426,14 +426,14 @@ final class SkillRegistry
         $inputs = [];
         foreach ($properties as $name => $property) {
             $property = is_array($property) ? $property : [];
-            $type = $property['type'] ?? 'string';
+            $type = self::typeOf($property);
             $description = $property['description'] ?? '';
             // A declared integer or number keeps its type, which the planner
             // passes on; an object has no flat form, so the caller leaves the
             // tool out.
             $flatType = $type === 'array' ? 'array' : self::flatType($type);
             $items = is_array($property['items'] ?? null) ? $property['items'] : [];
-            $itemType = $flatType === 'array' ? self::flatType($items['type'] ?? 'string') : null;
+            $itemType = $flatType === 'array' ? self::flatType(self::typeOf($items)) : null;
             if ($flatType === null || ($flatType === 'array' && $itemType === null)) {
                 return null;
             }
@@ -445,6 +445,29 @@ final class SkillRegistry
         }
 
         return $inputs;
+    }
+
+    /**
+     * The one type a schema's value has. Of several, `null` is left out: the planner gives a value or none. Two kinds
+     * of number are a number, and plain values of different types are sent as text; with an object or a list among
+     * them it is an object, which has no flat form.
+     *
+     * @param array<array-key, mixed> $schema
+     */
+    private static function typeOf(array $schema): mixed
+    {
+        $type = $schema['type'] ?? 'string';
+        if (!is_array($type)) {
+            return $type;
+        }
+        $types = array_values(array_unique(array_diff(array_filter($type, is_string(...)), ['null'])));
+
+        return match (true) {
+            count($types) === 1 => $types[0],
+            array_intersect($types, ['object', 'array']) !== [] => 'object',
+            $types !== [] && array_diff($types, ['integer', 'number']) === [] => 'number',
+            default => 'string',
+        };
     }
 
     private static function flatType(mixed $type): ?string
