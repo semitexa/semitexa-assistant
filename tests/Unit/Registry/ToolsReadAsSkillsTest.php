@@ -13,6 +13,7 @@ use Semitexa\Core\Tool\ToolCall;
 use Semitexa\Core\Tool\ToolConfirmation;
 use Semitexa\Core\Tool\ToolInterface;
 use Semitexa\Core\Tool\ToolResult;
+use Semitexa\Assistant\Application\Service\PlannerToolSchema;
 use Semitexa\Assistant\Application\Service\SkillExecutor;
 use Semitexa\Assistant\Application\Service\SkillRegistry;
 use Semitexa\Assistant\Attribute\AsAiSkill;
@@ -147,6 +148,28 @@ final class ToolsReadAsSkillsTest extends TestCase
         $classes = ['Semitexa\\Llm\\Tests\\Unit\\Registry\\NoSuchToolClass', ToolsFixtureCounter::class];
 
         self::assertSame(['tools-fixture-counter'], array_map(static fn (SkillEntry $e): string => $e->name, (new SkillRegistry())->buildManifestFromClasses($classes)->skills));
+    }
+
+    /** Gemini refuses a list that does not say what it holds, with the whole request. */
+    #[Test]
+    public function a_list_input_reaches_the_planner_with_the_type_of_what_is_in_it(): void
+    {
+        $manifest = (new SkillRegistry())->buildManifestFromClasses([ListsTool::class]);
+        $declarations = (new PlannerToolSchema())->declarationsFor($manifest->forChannels(['web']));
+        $properties = array_column($declarations, 'parameters', 'name')['orders.pick']['properties'] ?? null;
+
+        self::assertSame([
+            'ids' => ['type' => 'ARRAY', 'description' => 'Order numbers.', 'items' => ['type' => 'INTEGER']],
+            'tags' => ['type' => 'ARRAY', 'description' => '', 'items' => ['type' => 'STRING']],
+            'paid' => ['type' => 'ARRAY', 'description' => '', 'items' => ['type' => 'BOOLEAN']],
+            'note' => ['type' => 'STRING', 'description' => ''],
+        ], $properties);
+    }
+
+    #[Test]
+    public function a_tool_with_a_list_of_objects_or_of_lists_stays_off_the_assistant(): void
+    {
+        self::assertSame([], (new SkillRegistry())->buildManifestFromClasses([ListOfObjectsTool::class, ListOfListsTool::class])->skills);
     }
 
     #[Test]
@@ -396,4 +419,51 @@ final class ToolsFixtureAppWithArguments
 #[AsAiSkill(name: 'ToolsFixtureLegacyUiWithArguments', channels: ['ui'], confirmation: AiConfirmationMode::Never, riskLevel: AiRiskLevel::Low, argumentPolicy: 'allowlisted', exposeArguments: ['name', 'ref'], argumentHints: ['name' => 'The page as named.', 'ref' => 'Exact ref.'], entry: '/fixture/legacy-args')]
 final class ToolsFixtureLegacyUiWithArguments
 {
+}
+
+#[AsTool(
+    name: 'orders.pick',
+    summary: 'Picks orders.',
+    inputSchema: ['properties' => [
+        'ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Order numbers.'],
+        'tags' => ['type' => 'array'],
+        'paid' => ['type' => 'array', 'items' => ['type' => 'boolean']],
+        'note' => ['type' => 'string'],
+    ]],
+    surfaces: ['web'],
+)]
+final class ListsTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.change',
+    summary: 'Changes orders.',
+    inputSchema: ['properties' => ['changes' => ['type' => 'array', 'items' => ['type' => 'object']]]],
+    surfaces: ['web'],
+)]
+final class ListOfObjectsTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'orders.table',
+    summary: 'Takes a table.',
+    inputSchema: ['properties' => ['rows' => ['type' => 'array', 'items' => ['type' => 'array', 'items' => ['type' => 'string']]]]],
+    surfaces: ['web'],
+)]
+final class ListOfListsTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text('ok');
+    }
 }

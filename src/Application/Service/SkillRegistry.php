@@ -75,7 +75,7 @@ final class SkillRegistry
                 // inputs. An object input would reach it as a string without
                 // its constraints, so the tool stays on MCP, which gets the
                 // whole schema, and off the assistant (CodeRabbit, llm#40).
-                StaticLoggerBridge::warning('llm', 'A tool was left out of the assistant: it declares an object input', [
+                StaticLoggerBridge::warning('llm', 'A tool was left out of the assistant: it declares an object input, or a list of objects or lists', [
                     'class' => $definition->class,
                     'name' => $definition->name,
                 ]);
@@ -381,7 +381,7 @@ final class SkillRegistry
      * level is derived from the hints for the screens that show it.
      */
     /**
-     * @param array<string, array{type: string, required: bool, description: string}> $inputs
+     * @param array<string, array{type: string, required: bool, description: string, items?: string}> $inputs
      */
     private function toolEntry(ToolDefinition $definition, array $inputs): SkillEntry
     {
@@ -411,10 +411,11 @@ final class SkillRegistry
 
     /**
      * The tool's JSON Schema as the manifest's inputs: a boolean is a flag,
-     * as a console switch is. Null when an input is an object, which the
+     * as a console switch is, and a list says the type of what is in it. Null
+     * when an input is an object, or a list of objects or of lists, which the
      * planner's flat schema cannot carry.
      *
-     * @return array<string, array{type: string, required: bool, description: string}>|null
+     * @return array<string, array{type: string, required: bool, description: string, items?: string}>|null
      */
     private static function flatInputsOf(ToolDefinition $tool): ?array
     {
@@ -430,25 +431,31 @@ final class SkillRegistry
             // A declared integer or number keeps its type, which the planner
             // passes on; an object has no flat form, so the caller leaves the
             // tool out.
-            $flatType = match ($type) {
-                'boolean' => 'flag',
-                'array' => 'array',
-                'integer' => 'integer',
-                'number' => 'number',
-                'object' => null,
-                default => 'string',
-            };
-            if ($flatType === null) {
+            $flatType = $type === 'array' ? 'array' : self::flatType($type);
+            $items = is_array($property['items'] ?? null) ? $property['items'] : [];
+            $itemType = $flatType === 'array' ? self::flatType($items['type'] ?? 'string') : null;
+            if ($flatType === null || ($flatType === 'array' && $itemType === null)) {
                 return null;
             }
             $inputs[(string) $name] = [
                 'type' => $flatType,
                 'required' => in_array($name, $required, true),
                 'description' => is_string($description) ? $description : '',
-            ];
+            ] + ($itemType === null ? [] : ['items' => $itemType]);
         }
 
         return $inputs;
+    }
+
+    private static function flatType(mixed $type): ?string
+    {
+        return match ($type) {
+            'boolean' => 'flag',
+            'integer' => 'integer',
+            'number' => 'number',
+            'object', 'array' => null,
+            default => 'string',
+        };
     }
 
     /**

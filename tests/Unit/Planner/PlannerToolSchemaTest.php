@@ -14,6 +14,7 @@ use Semitexa\Assistant\Domain\Enum\PlannerResponseType;
 use Semitexa\Assistant\Domain\Model\SkillEntry;
 use Semitexa\Assistant\Domain\Model\ScopedSkillManifest;
 use Semitexa\Assistant\Domain\Model\SkillManifest;
+use Semitexa\Llm\Application\Service\Http\ToolSchema;
 
 final class PlannerToolSchemaTest extends TestCase
 {
@@ -75,6 +76,21 @@ final class PlannerToolSchemaTest extends TestCase
 
         self::assertSame('BOOLEAN', $declaration['parameters']['properties']['force']['type']);
         self::assertSame('STRING', $declaration['parameters']['properties']['tag']['type'], 'a string input stays a string');
+    }
+
+    /** A console option that takes many values: the list was declared alone, and Gemini refused every message. */
+    public function test_a_list_input_says_what_is_in_it(): void
+    {
+        $manifest = (new SkillManifest('test', 'now', [
+            $this->skill('cache:clear', inputs: ['tag' => ['type' => 'array', 'required' => false, 'description' => 'Tags.']]),
+        ]))->forChannels(['web']);
+
+        $parameters = $this->declarationNamed($this->schema->declarationsFor($manifest), 'cache_clear')['parameters'];
+        self::assertSame(['tag' => ['type' => 'ARRAY', 'description' => 'Tags.', 'items' => ['type' => 'STRING']]], $parameters['properties'] ?? null);
+
+        // The other drivers get the same, in their dialect.
+        $schema = ToolSchema::of(['name' => 'cache_clear', 'description' => '', 'parameters' => $parameters])['schema'];
+        self::assertSame(['tag' => ['type' => 'array', 'description' => 'Tags.', 'items' => ['type' => 'string']]], $schema['properties'] ?? null);
     }
 
     public function test_no_input_skill_gets_a_bare_object_schema(): void
