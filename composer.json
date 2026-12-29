@@ -13,7 +13,7 @@
         "php": "^8.4",
         "semitexa/cache": "*",
         "semitexa/core": ">=2026.12.22.1750 || dev-master",
-        "semitexa/llm": ">=2026.12.11.0646 || dev-master",
+        "semitexa/llm": ">=2026.12.26.2232 || dev-master",
         "semitexa/prompt": "*"
     },
     "require-dev": {
@@ -33,7 +33,7 @@
         "semitexa": {
             "floors": {
                 "semitexa/core": "2026.12.22.1750",
-                "semitexa/llm": "2026.12.11.0646"
+                "semitexa/llm": "2026.12.26.2232"
             }
         }
     },
