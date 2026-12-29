@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Semitexa\Assistant\Application\Service;
 
+use Psr\Container\ContainerInterface;
+use Semitexa\Core\Container\SemitexaContainer;
 use Semitexa\Core\Tool\ToolCall;
 use Semitexa\Core\Tool\ToolInterface;
 use Semitexa\Assistant\Domain\Contract\InvocableSkillInterface;
@@ -26,6 +28,24 @@ final class SkillExecutor
         private readonly Application $application,
         private readonly ?\Closure $skillResolver = null,
     ) {}
+
+    /**
+     * An executor that builds a skill class with its #[InjectAsReadonly] services: without a resolver it is built bare,
+     * and the first use of one fails (tk-assistant-console-skill-lacks-its-services).
+     */
+    public static function inContainer(Application $application, ContainerInterface $container): self
+    {
+        return new self($application, static function (string $class) use ($container): object {
+            // Both live on the concrete container; the bound type is the PSR interface.
+            if (!$container instanceof SemitexaContainer) {
+                return new $class();
+            }
+            $skill = $container->resolve($class);
+            $container->injectInto($skill);
+
+            return $skill;
+        });
+    }
 
     /**
      * @param array<string, mixed> $arguments
