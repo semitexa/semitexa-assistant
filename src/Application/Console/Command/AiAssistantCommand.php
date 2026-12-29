@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Semitexa\Assistant\Application\Console\Command;
 
+use Psr\Container\ContainerInterface;
 use Semitexa\Core\Attribute\AsCommand;
 use Semitexa\Core\Attribute\InjectAsReadonly;
 use Semitexa\Llm\Application\Service\LlmProviderResolver;
@@ -36,6 +37,9 @@ final class AiAssistantCommand extends Command
 
     #[InjectAsReadonly]
     protected LlmProviderResolver $providers;
+
+    #[InjectAsReadonly]
+    protected ContainerInterface $container;
 
     protected function configure(): void
     {
@@ -97,8 +101,7 @@ final class AiAssistantCommand extends Command
         $systemPrompt = $planner->buildSystemPrompt($manifest, $frameworkPersona !== '' ? $frameworkPersona : null);
         $session = new ConversationSession();
 
-        $application = $this->getApplication();
-        $executor = $application !== null ? new SkillExecutor($application) : null;
+        $executor = $this->executor();
 
         $io->newLine();
 
@@ -179,6 +182,13 @@ final class AiAssistantCommand extends Command
 
             $io->newLine();
         }
+    }
+
+    private function executor(): ?SkillExecutor
+    {
+        $application = $this->getApplication();
+
+        return $application !== null ? SkillExecutor::inContainer($application, $this->container) : null;
     }
 
     private function handleSkillProposal(
