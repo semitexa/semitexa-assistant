@@ -514,7 +514,7 @@ final class MoveTool implements ToolInterface
 {
     public function call(array $arguments, ToolCall $call): ToolResult
     {
-        return ToolResult::text(($arguments['under'] ?? null) === null ? 'under nothing' : 'under a page');
+        return ToolResult::text(!array_key_exists('under', $arguments) ? 'under what?' : ($arguments['under'] === null ? 'under nothing' : 'under a page'));
     }
 }
 
