@@ -150,6 +150,9 @@ final class PlannerToolSchema
             if ($meta['required']) {
                 $required[] = $inputName;
             }
+            if ($meta['nullable'] ?? false) {
+                $properties[$inputName]['nullable'] = true;
+            }
         }
 
         // A no-input skill gets a bare object schema (a valid zero-argument

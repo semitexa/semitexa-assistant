@@ -23,6 +23,7 @@ use Semitexa\Assistant\Domain\Contract\InvocableSkillInterface;
 use Semitexa\Assistant\Domain\Enum\AiConfirmationMode;
 use Semitexa\Assistant\Domain\Enum\AiRiskLevel;
 use Semitexa\Assistant\Domain\Model\SkillEntry;
+use Semitexa\Llm\Application\Service\Http\ToolSchema;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputOption;
@@ -203,6 +204,30 @@ final class ToolsReadAsSkillsTest extends TestCase
             'key' => ['type' => 'STRING', 'description' => ''],
             'nothing' => ['type' => 'STRING', 'description' => ''],
         ], $properties);
+    }
+
+    /** tk-planner-cannot-give-a-required-input-as-null: a call without it is refused as incomplete. One that may be left out needs no null. */
+    #[Test]
+    public function an_input_that_has_to_be_given_and_may_be_null_can_be_given_as_null(): void
+    {
+        $manifest = (new SkillRegistry())->buildManifestFromClasses([MoveTool::class])->forChannels(['web']);
+        $declared = array_column((new PlannerToolSchema())->declarationsFor($manifest), null, 'name')['pages.move'];
+
+        self::assertSame([
+            'type' => 'OBJECT',
+            'properties' => [
+                'under' => ['type' => 'INTEGER', 'description' => 'The page it goes under.', 'nullable' => true],
+                'after' => ['type' => 'INTEGER', 'description' => ''],
+                'page' => ['type' => 'INTEGER', 'description' => ''],
+            ],
+            'required' => ['under', 'page'],
+        ], $declared['parameters']);
+        $asJsonSchema = ToolSchema::of($declared)['schema']['properties'];
+        self::assertSame(['integer', 'null'], $asJsonSchema['under']['type'] ?? null, 'Claude and the OpenAI API');
+        self::assertStringContainsString('under (integer or null, required)', $manifest->toCompactPrompt());
+
+        $executor = new SkillExecutor(new Application());
+        self::assertSame('under nothing', $executor->execute('pages.move', ['under' => null, 'page' => 7], $manifest, 'web')->output);
     }
 
     #[Test]
@@ -470,6 +495,26 @@ final class ListsTool implements ToolInterface
     public function call(array $arguments, ToolCall $call): ToolResult
     {
         return ToolResult::text('ok');
+    }
+}
+
+#[AsTool(
+    name: 'pages.move',
+    summary: 'Moves a page.',
+    inputSchema: ['properties' => [
+        'under' => ['type' => ['integer', 'null'], 'description' => 'The page it goes under.'],
+        'after' => ['type' => ['integer', 'null']],
+        'page' => ['type' => 'integer'],
+    ], 'required' => ['under', 'page']],
+    destructive: false,
+    confirmation: 'never',
+    surfaces: ['web'],
+)]
+final class MoveTool implements ToolInterface
+{
+    public function call(array $arguments, ToolCall $call): ToolResult
+    {
+        return ToolResult::text(!array_key_exists('under', $arguments) ? 'under what?' : ($arguments['under'] === null ? 'under nothing' : 'under a page'));
     }
 }
 
