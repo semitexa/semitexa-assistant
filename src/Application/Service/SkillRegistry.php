@@ -381,7 +381,7 @@ final class SkillRegistry
      * level is derived from the hints for the screens that show it.
      */
     /**
-     * @param array<string, array{type: string, required: bool, description: string, items?: string}> $inputs
+     * @param array<string, array{type: string, required: bool, description: string, items?: string, nullable?: true}> $inputs
      */
     private function toolEntry(ToolDefinition $definition, array $inputs): SkillEntry
     {
@@ -414,8 +414,10 @@ final class SkillRegistry
      * as a console switch is, and a list says the type of what is in it. Null
      * when an input is an object, a list of objects or of lists, or of types
      * that no single one stands for: the planner's flat schema cannot carry it.
+     * One that has to be given and may be null says so (`nullable`): it cannot be
+     * left out instead.
      *
-     * @return array<string, array{type: string, required: bool, description: string, items?: string}>|null
+     * @return array<string, array{type: string, required: bool, description: string, items?: string, nullable?: true}>|null
      */
     private static function flatInputsOf(ToolDefinition $tool): ?array
     {
@@ -437,18 +439,20 @@ final class SkillRegistry
             if ($flatType === null || ($flatType === 'array' && $itemType === null)) {
                 return null;
             }
+            $isRequired = in_array($name, $required, true);
+            $takesNull = is_array($property['type'] ?? null) && in_array('null', $property['type'], true);
             $inputs[(string) $name] = [
                 'type' => $flatType,
-                'required' => in_array($name, $required, true),
+                'required' => $isRequired,
                 'description' => is_string($description) ? $description : '',
-            ] + ($itemType === null ? [] : ['items' => $itemType]);
+            ] + ($itemType === null ? [] : ['items' => $itemType]) + ($isRequired && $takesNull ? ['nullable' => true] : []);
         }
 
         return $inputs;
     }
 
     /**
-     * The one type a schema's value has. Of several, `null` is left out: the planner gives a value or none. Two kinds
+     * The one type a schema's value has. Of several, `null` is left out: flatInputsOf() tells of it. Two kinds
      * of number are a number, and of plain values it is text where the schema takes text. Any other mix has no flat
      * form, as an object has none: "false" sent for a flag or a number would be neither.
      *

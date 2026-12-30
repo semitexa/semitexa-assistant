@@ -21,7 +21,7 @@ final readonly class SkillEntry
      * @param AiConfirmationMode $confirmation
      * @param bool $supportsDryRun
      * @param AiArgumentPolicy $argumentPolicy
-     * @param array<string, array{type: string, required: bool, description: string, items?: string}> $inputs
+     * @param array<string, array{type: string, required: bool, description: string, items?: string, nullable?: true}> $inputs
      * @param list<string> $channels
      * @param AiExecutionKind $executionKind
      */

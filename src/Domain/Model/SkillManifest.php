@@ -115,7 +115,8 @@ final readonly class SkillManifest
                 foreach ($skill->inputs as $name => $meta) {
                     $req = $meta['required'] ? 'required' : 'optional';
                     $desc = $meta['description'] !== '' ? " — {$meta['description']}" : '';
-                    $args[] = "{$name} ({$meta['type']}, {$req}){$desc}";
+                    $orNull = ($meta['nullable'] ?? false) ? ' or null' : '';
+                    $args[] = "{$name} ({$meta['type']}{$orNull}, {$req}){$desc}";
                 }
                 $lines[] = "  Inputs: " . implode('; ', $args);
             }
