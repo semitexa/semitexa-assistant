@@ -145,15 +145,21 @@ final class PlannerToolSchemaTest extends TestCase
         self::assertSame(['not_read', 'message'], $answer['required'] ?? null);
         self::assertSame(['not_read', 'message'], $answer['propertyOrdering'] ?? null);
 
-        $said = fn (mixed ...$with): \Semitexa\Assistant\Domain\Model\PlannerResponse => $this->schema->mapToolCall(['name' => PlannerToolSchema::FINAL_ANSWER, 'arguments' => $with], $this->manifest);
-        self::assertSame('new orders', $said(not_read: ' new orders ', message: "I don't know.")->notRead);
-        self::assertSame(['type' => 'answer', 'reason' => 'Tool call: final_answer', 'message' => "I don't know.", 'not_read' => 'new orders'], $said(not_read: 'new orders', message: "I don't know.")->toArray());
-        self::assertSame('orders, unpaid invoices', $said(not_read: ['orders', 'unpaid invoices'], message: "I don't know.")->notRead);
-        self::assertSame('чи є нові замовлення', $said(not_read: '«чи є нові замовлення?»', message: 'Не знаю.')->notRead);
+        self::assertSame('new orders', $this->said(['not_read' => ' new orders ', 'message' => "I don't know."])->notRead);
+        self::assertSame(['type' => 'answer', 'reason' => 'Tool call: final_answer', 'message' => "I don't know.", 'not_read' => 'new orders'], $this->said(['not_read' => 'new orders', 'message' => "I don't know."])->toArray());
+        self::assertSame('orders, unpaid invoices', $this->said(['not_read' => ['orders', 'unpaid invoices'], 'message' => "I don't know."])->notRead);
+        self::assertSame('чи є нові замовлення', $this->said(['not_read' => '«чи є нові замовлення?»', 'message' => 'Не знаю.'])->notRead);
+        self::assertSame('orders (unpaid)', $this->said(['not_read' => 'orders (unpaid)', 'message' => "I don't know."])->notRead);
         foreach ([[], ['not_read' => ''], ['not_read' => ' '], ['not_read' => null], ['not_read' => []], ['not_read' => true], ['not_read' => 'None.'], ['not_read' => 'Нічого']] as $nothing) {
-            self::assertNull($said(...$nothing, ...['message' => '391'])->notRead);
+            self::assertNull($this->said($nothing + ['message' => '391'])->notRead);
         }
-        self::assertSame(['type' => 'answer', 'reason' => 'Tool call: final_answer', 'message' => '391'], $said(message: '391')->toArray());
+        self::assertSame(['type' => 'answer', 'reason' => 'Tool call: final_answer', 'message' => '391'], $this->said(['message' => '391'])->toArray());
+    }
+
+    /** @param array<string, mixed> $with */
+    private function said(array $with): \Semitexa\Assistant\Domain\Model\PlannerResponse
+    {
+        return $this->schema->mapToolCall(['name' => PlannerToolSchema::FINAL_ANSWER, 'arguments' => $with], $this->manifest);
     }
 
     public function test_a_numeric_skill_name_maps_back_as_a_string(): void

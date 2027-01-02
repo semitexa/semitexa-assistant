@@ -219,7 +219,7 @@ final class PlannerToolSchema
     private static function named(mixed $value): ?string
     {
         $value = implode(', ', array_filter(is_array($value) ? $value : [$value], is_string(...)));
-        $value = (string) preg_replace('/^[\s\p{P}]+|[\s\p{P}]+$/u', '', $value);
+        $value = (string) preg_replace('/^[\s"\'«»„“”’]+|[\s"\'«»„“”’.,;:!?…]+$/u', '', $value);
 
         return in_array(mb_strtolower($value), ['', 'none', 'nothing', 'null', 'n/a', 'немає', 'нема', 'нічого'], true) ? null : $value;
     }
