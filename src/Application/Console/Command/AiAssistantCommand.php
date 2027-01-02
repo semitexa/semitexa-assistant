@@ -97,7 +97,7 @@ final class AiAssistantCommand extends Command
 
         $planner = new Planner();
         // The console operates as the framework assistant (see PersonaRegistry).
-        $frameworkPersona = (new PersonaRegistry())->framing('framework');
+        $frameworkPersona = PersonaRegistry::inContainer($this->container)->framing('framework');
         $systemPrompt = $planner->buildSystemPrompt($manifest, $frameworkPersona !== '' ? $frameworkPersona : null);
         $session = new ConversationSession();
 

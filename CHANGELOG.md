@@ -7,6 +7,14 @@ next release tag. This file is machine-read by `update:changelog` and the OS
 
 It begins with 2026.12.30.0435; what earlier releases changed is in their tags and pull requests.
 
+## Unreleased
+
+### Added
+- A persona (`#[AsAiPersona]`) can have services: `PersonaRegistry::inContainer($container)` makes personas by the container, with their `#[InjectAsReadonly]` properties. So what a project puts in place of a service of the framework, its own guidance for prompts for one, reaches what the model is told. `new PersonaRegistry()` makes them bare, as before. The terminal's `ai` uses the container.
+
+### Changed
+- The summary of a long conversation leaves out which role or rights the person has and what the assistant did not know or could not find, and writes what was read from the system as it was then. Kept there, "the role is unknown" was told to the assistant with every later message.
+
 ## 2026.12.30.0435 — 2026-12-30
 
 ### Fixed

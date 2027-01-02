@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Semitexa\Assistant\Application\Service;
 
+use Psr\Container\ContainerInterface;
 use ReflectionClass;
 use Semitexa\Core\Discovery\ClassDiscovery;
 use Semitexa\Assistant\Attribute\AsAiPersona;
@@ -24,9 +25,22 @@ final class PersonaRegistry
 
     private bool $built = false;
 
+    /** @param (\Closure(class-string): object)|null $make makes a persona of its class; none: `new $class()` */
     public function __construct(
         private ?ClassDiscovery $classDiscovery = null,
+        private readonly ?\Closure $make = null,
     ) {}
+
+    /**
+     * Personas with their #[InjectAsReadonly] services, so what a project puts in place of one of those (its own
+     * guidance for prompts, say) reaches the model. Made bare, a persona has the framework's own.
+     *
+     * They are made once for this registry: a persona keeps nothing of a request.
+     */
+    public static function inContainer(ContainerInterface $container): self
+    {
+        return new self(make: MadeByContainer::of($container));
+    }
 
     /**
      * The persona for a situation, falling back to the default persona, then
@@ -69,7 +83,7 @@ final class PersonaRegistry
             }
             $meta = $attributes[0]->newInstance();
 
-            $instance = new $class();
+            $instance = $this->make !== null ? ($this->make)($class) : new $class();
             if (!$instance instanceof AiPersonaInterface) {
                 continue;
             }
