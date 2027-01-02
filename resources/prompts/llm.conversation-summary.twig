@@ -8,6 +8,7 @@ Rules:
 - Leave out which role or rights the user has here, and that these are not known, whoever said it and also where the PRIOR SUMMARY has it: the assistant is told them anew with every message.
 - Leave out what the assistant did not know, could not find or failed to read: it will look again. Keep what the user still wants.
 - What a skill read from the system (a list, a number, a status) was so at that moment: write it as what was read then, never as how things are.
+- "summary" is never empty. Where these rules leave nothing to keep, say in a few words what the user asked about.
 - "active_intent": ONE short sentence naming what the user is currently trying to accomplish across turns, or "" if there is no ongoing task.
 - Write the summary in the same language the conversation uses.
 - Respond with valid JSON only, exactly: {"summary":"...","active_intent":"..."}

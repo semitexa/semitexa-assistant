@@ -33,6 +33,8 @@ final class ConversationSummarizerTest extends TestCase
         self::assertStringContainsString('Leave out which role or rights the user has here, and that these are not known, whoever said it and also where the PRIOR SUMMARY has it', $told);
         self::assertStringContainsString('Leave out what the assistant did not know, could not find or failed to read', $told);
         self::assertStringContainsString('write it as what was read then, never as how things are', $told);
+        // An empty summary leaves the earlier one in place, and what is stale with it.
+        self::assertStringContainsString('"summary" is never empty.', $told);
         // The form of the answer, which the parser reads.
         self::assertStringContainsString('{"summary":"...","active_intent":"..."}', $told);
     }

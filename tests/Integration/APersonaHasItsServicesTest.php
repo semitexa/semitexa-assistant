@@ -7,6 +7,7 @@ namespace Semitexa\Assistant\Tests\Integration;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Semitexa\Assistant\Application\Service\MadeByContainer;
+use Semitexa\Assistant\Application\Service\Persona\FrameworkPersona;
 use Semitexa\Assistant\Application\Service\PersonaRegistry;
 use Semitexa\Assistant\Attribute\AsAiPersona;
 use Semitexa\Assistant\Domain\Contract\AiPersonaInterface;
@@ -35,17 +36,26 @@ final class APersonaHasItsServicesTest extends TestCase
         self::assertSame('You work for nobody.', (new PersonaRegistry($this->discovery()))->framing('shop'));
     }
 
+    /** The empty container can make nothing with a service, and nobody asks it to: only the persona of the situation is made. */
     #[Test]
     public function the_personas_of_the_framework_are_found_through_the_container_too(): void
     {
+        self::assertSame('You work for nobody.', $this->bothIn(static fn (string $class): object => $class === PersonaOfTheShop::class ? new $class() : throw new \LogicException($class))->framing('shop'));
         self::assertSame((new PersonaRegistry())->framing('framework'), PersonaRegistry::inContainer(new SemitexaContainer())->framing('framework'));
         self::assertNotSame('', PersonaRegistry::inContainer(new SemitexaContainer())->framing('framework'));
     }
 
-    private function discovery(): ClassDiscovery
+    /** @param \Closure(class-string): object $make */
+    private function bothIn(\Closure $make): PersonaRegistry
+    {
+        return new PersonaRegistry($this->discovery(PersonaOfTheShop::class, FrameworkPersona::class), $make);
+    }
+
+    /** @param class-string ...$personas */
+    private function discovery(string ...$personas): ClassDiscovery
     {
         $discovery = $this->createStub(ClassDiscovery::class);
-        $discovery->method('findClassesWithAttributeInstanceof')->willReturn([PersonaOfTheShop::class]);
+        $discovery->method('findClassesWithAttributeInstanceof')->willReturn($personas ?: [PersonaOfTheShop::class]);
 
         return $discovery;
     }
