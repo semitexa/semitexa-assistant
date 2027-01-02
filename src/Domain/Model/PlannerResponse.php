@@ -30,6 +30,12 @@ final readonly class PlannerResponse
          * @var list<array{skill: string, arguments: array<string, mixed>}>
          */
         public array $steps = [],
+        /**
+         * What was asked about the things kept here that nothing read for this message says, as the model named it;
+         * null when nothing is missing. An answer may say of it only that it is not known. A model that takes no tools
+         * does not name it.
+         */
+        public ?string $notRead = null,
     ) {}
 
     /** @return array<string, mixed> */
@@ -63,6 +69,10 @@ final readonly class PlannerResponse
 
         if ($this->steps !== []) {
             $data['steps'] = $this->steps;
+        }
+
+        if ($this->notRead !== null) {
+            $data['not_read'] = $this->notRead;
         }
 
         return $data;

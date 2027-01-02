@@ -29,6 +29,9 @@ final class PlannerToolSchema
     public const ASK_USER = 'ask_user';
     public const REFUSE = 'refuse_request';
 
+    /** What an answer does not rest on: {@see PlannerResponse::$notRead}. */
+    private const string NOT_READ = 'not_read';
+
     /** Reserved for the meta tools — a skill can never shadow one of these. */
     private const RESERVED_NAMES = [self::FINAL_ANSWER, self::ASK_USER, self::REFUSE];
 
@@ -48,11 +51,7 @@ final class PlannerToolSchema
             $declarations[] = $this->skillDeclaration($skill, $names[$skill->name]);
         }
 
-        $declarations[] = $this->metaDeclaration(
-            self::FINAL_ANSWER,
-            'Reply to the user directly with a final answer. Use when no skill is needed, or after skills have produced the result you want to report.',
-            'The reply to show the user.',
-        );
+        $declarations[] = $this->answerDeclaration();
         $declarations[] = $this->metaDeclaration(
             self::ASK_USER,
             'Ask the user a clarifying question when the request is ambiguous or is missing information a skill requires.',
@@ -93,6 +92,7 @@ final class PlannerToolSchema
                 type: PlannerResponseType::Answer,
                 reason: 'Tool call: final_answer',
                 message: $message,
+                notRead: self::named($arguments[self::NOT_READ] ?? null),
             );
         }
         if ($name === self::ASK_USER) {
@@ -188,6 +188,40 @@ final class PlannerToolSchema
                 'required' => ['message'],
             ],
         ];
+    }
+
+    /**
+     * An answer names what no skill read before it is worded. Told in the prompt alone to say "I don't know", a model
+     * that had read the pages of a site went on to say that there were no orders on it, 3 times in 54; with the field in
+     * front it said so once, beside an "I don't know" (measured 2027-01-02, Gemini 2.5 Flash). `propertyOrdering` keeps
+     * it in front: Gemini writes the fields in that order.
+     *
+     * @return array{name: string, description: string, parameters: array<string, mixed>}
+     */
+    private function answerDeclaration(): array
+    {
+        return [
+            'name' => self::FINAL_ANSWER,
+            'description' => 'Reply to the user directly with a final answer. Use when no skill is needed, or after skills have produced the result you want to report.',
+            'parameters' => [
+                'type' => 'OBJECT',
+                'properties' => [
+                    self::NOT_READ => ['type' => 'STRING', 'description' => 'Filled in first. What the user asked about the things kept on this site that no skill result of this message says: name it in their language. A result that lists other things says nothing about it. An empty string when nothing is missing, or when they did not ask about such things.'],
+                    'message' => ['type' => 'STRING', 'description' => 'The reply to show the user. Of what stands in not_read it says "I don\'t know" and why, never that there is none of it or how many there are.'],
+                ],
+                'required' => [self::NOT_READ, 'message'],
+                'propertyOrdering' => [self::NOT_READ, 'message'],
+            ],
+        ];
+    }
+
+    /** The things named there; a model writes several as a list too, and "none" where it was asked for an empty string. */
+    private static function named(mixed $value): ?string
+    {
+        $value = implode(', ', array_filter(is_array($value) ? $value : [$value], is_string(...)));
+        $value = (string) preg_replace('/^[\s\p{P}]+|[\s\p{P}]+$/u', '', $value);
+
+        return in_array(mb_strtolower($value), ['', 'none', 'nothing', 'null', 'n/a', 'немає', 'нема', 'нічого'], true) ? null : $value;
     }
 
     private function resolveSkillName(string $toolName, ScopedSkillManifest $manifest): ?string
