@@ -193,7 +193,7 @@ final class PlannerToolSchema
     /**
      * An answer names what no skill read before it is worded. Told in the prompt alone to say "I don't know", a model
      * that had read the pages of a site went on to say that there were no orders on it, 3 times in 54; with the field in
-     * front it said so once, beside an "I don't know" (measured 2027-01-02, Gemini 2.5 Flash). `propertyOrdering` keeps
+     * front twice in 148, and the field said then that it was not known (measured 2027-01-02, Gemini 2.5 Flash). `propertyOrdering` keeps
      * it in front: Gemini writes the fields in that order.
      *
      * @return array{name: string, description: string, parameters: array<string, mixed>}
@@ -206,7 +206,7 @@ final class PlannerToolSchema
             'parameters' => [
                 'type' => 'OBJECT',
                 'properties' => [
-                    self::NOT_READ => ['type' => 'STRING', 'description' => 'Filled in first. What the user asked about the things kept on this site that no skill result of this message says: name it in their language. A result that lists other things says nothing about it. An empty string when nothing is missing, or when they did not ask about such things.'],
+                    self::NOT_READ => ['type' => 'STRING', 'description' => 'Filled in first. What the user asks in this message about the things kept on this site and no skill result of this message says: name it in the words of your reply. What they asked before is not named again. A result that lists other things says nothing about it. An empty string when nothing is missing, or when they did not ask about such things.'],
                     'message' => ['type' => 'STRING', 'description' => 'The reply to show the user. Of what stands in not_read it says "I don\'t know" and why, never that there is none of it or how many there are.'],
                 ],
                 'required' => [self::NOT_READ, 'message'],

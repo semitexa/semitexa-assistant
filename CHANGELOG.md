@@ -10,7 +10,7 @@ It begins with 2026.12.30.0435; what earlier releases changed is in their tags a
 ## Unreleased
 
 ### Changed
-- A model that takes the skills as tools (Gemini, ChatGPT, Claude) names, before it words an answer, what was asked about the site and no skill read: the field `not_read` of `final_answer`, `PlannerResponse::$notRead`. In the same questions Gemini 2.5 Flash then said "I don't know" where it had said that there was none; the others were not measured.
+- A model that takes the skills as tools (Gemini, ChatGPT, Claude) names, before it words an answer, what was asked about the site and no skill read: the field `not_read` of `final_answer`, `PlannerResponse::$notRead`. Gemini 2.5 Flash said of such things that there were none in 3 answers of 54 before and in 2 of 148 with it; the others were not measured.
 
 ## 2027.01.02.1823 — 2027-01-02
 
