@@ -7,7 +7,7 @@ next release tag. This file is machine-read by `update:changelog` and the OS
 
 It begins with 2026.12.30.0435; what earlier releases changed is in their tags and pull requests.
 
-## Unreleased
+## 2027.01.02.1823 — 2027-01-02
 
 ### Added
 - A persona (`#[AsAiPersona]`) can have services: `PersonaRegistry::inContainer($container)` makes personas by the container, with their `#[InjectAsReadonly]` properties. So what a project puts in place of a service of the framework, its own guidance for prompts for one, reaches what the model is told. `new PersonaRegistry()` makes them bare, as before. Only the persona that is asked for is made. The terminal's `ai` uses the container.
