@@ -138,6 +138,30 @@ final class PlannerToolSchemaTest extends TestCase
         self::assertSame('No.', $refuse->message);
     }
 
+    /** Gemini writes the arguments in this order, or else by the alphabet: an answer worded first is not changed by what is named after it. */
+    public function test_an_answer_names_what_was_not_read_before_it_is_worded(): void
+    {
+        $answer = array_column($this->schema->declarationsFor($this->manifest), null, 'name')[PlannerToolSchema::FINAL_ANSWER]['parameters'];
+        self::assertSame(['not_read', 'message'], $answer['required'] ?? null);
+        self::assertSame(['not_read', 'message'], $answer['propertyOrdering'] ?? null);
+
+        self::assertSame('new orders', $this->said(['not_read' => ' new orders ', 'message' => "I don't know."])->notRead);
+        self::assertSame(['type' => 'answer', 'reason' => 'Tool call: final_answer', 'message' => "I don't know.", 'not_read' => 'new orders'], $this->said(['not_read' => 'new orders', 'message' => "I don't know."])->toArray());
+        self::assertSame('orders, unpaid invoices', $this->said(['not_read' => ['orders', 'unpaid invoices'], 'message' => "I don't know."])->notRead);
+        self::assertSame('чи є нові замовлення', $this->said(['not_read' => '«чи є нові замовлення?»', 'message' => 'Не знаю.'])->notRead);
+        self::assertSame('orders (unpaid)', $this->said(['not_read' => 'orders (unpaid)', 'message' => "I don't know."])->notRead);
+        foreach ([[], ['not_read' => ''], ['not_read' => ' '], ['not_read' => null], ['not_read' => []], ['not_read' => true], ['not_read' => 'None.'], ['not_read' => 'Нічого']] as $nothing) {
+            self::assertNull($this->said($nothing + ['message' => '391'])->notRead);
+        }
+        self::assertSame(['type' => 'answer', 'reason' => 'Tool call: final_answer', 'message' => '391'], $this->said(['message' => '391'])->toArray());
+    }
+
+    /** @param array<string, mixed> $with */
+    private function said(array $with): \Semitexa\Assistant\Domain\Model\PlannerResponse
+    {
+        return $this->schema->mapToolCall(['name' => PlannerToolSchema::FINAL_ANSWER, 'arguments' => $with], $this->manifest);
+    }
+
     public function test_a_numeric_skill_name_maps_back_as_a_string(): void
     {
         // "123" is an int array key; mapToolCall threw a TypeError on it (review, assistant#1).
