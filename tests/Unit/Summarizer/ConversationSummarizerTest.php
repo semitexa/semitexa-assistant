@@ -20,28 +20,23 @@ use Semitexa\Prompt\Domain\Model\PromptTemplate;
 final class ConversationSummarizerTest extends TestCase
 {
     /**
-     * Byte-for-byte guard: the catalog prompt must equal the exact text that
-     * used to live in the ConversationSummarizer::SYSTEM_PROMPT const, so the
-     * migration is behaviour-preserving (the flexible-heredoc indentation in the
-     * new class is stripped correctly).
+     * What a summary keeps is told with every later message, for good: "the role of the user is unknown" stood there
+     * long after the assistant was told the role (tk-persona-from-container).
      */
-    public function testCatalogPromptTextIsUnchangedFromTheOriginalConst(): void
+    public function testTheModelIsToldToLeaveOutWhatGoesStale(): void
     {
-        $original = <<<'PROMPT'
-You maintain a running summary of an ongoing conversation between a user and their assistant OS.
-You are given the PRIOR SUMMARY, the PRIOR ACTIVE INTENT, and a batch of NEW TURNS that are aging out of the verbatim window.
-Produce an UPDATED summary that folds the new turns into the prior one.
+        $provider = new CapturingProvider(new LlmResponse('{"summary":"s","active_intent":""}', true));
+        (new ConversationSummarizer(new PromptRenderer(), $this->catalog()))
+            ->summarize($provider, 'The role of the user is unknown.', '', [['role' => 'user', 'content' => 'how many apps are there?']]);
 
-Rules:
-- Keep it concise (at most ~120 words). Preserve durable facts, names, numbers, decisions, preferences, and any unfinished task.
-- Drop small talk and anything already superseded.
-- "active_intent": ONE short sentence naming what the user is currently trying to accomplish across turns, or "" if there is no ongoing task.
-- Write the summary in the same language the conversation uses.
-- Respond with valid JSON only, exactly: {"summary":"...","active_intent":"..."}
-- No markdown, no code fences, no extra text.
-PROMPT;
-
-        self::assertSame($original, rtrim((new PromptRegistry())->buildFromClasses([ConversationSummaryPrompt::class])['llm.conversation-summary']->system));
+        $told = (string) $provider->lastRequest?->systemPrompt;
+        self::assertStringContainsString('Leave out which role or rights the user has here, and that these are not known, whoever said it and also where the PRIOR SUMMARY has it', $told);
+        self::assertStringContainsString('Leave out what the assistant did not know, could not find or failed to read', $told);
+        self::assertStringContainsString('write it as what was read then, never as how things are', $told);
+        // An empty summary leaves the earlier one in place, and what is stale with it.
+        self::assertStringContainsString('"summary" is never empty.', $told);
+        // The form of the answer, which the parser reads.
+        self::assertStringContainsString('{"summary":"...","active_intent":"..."}', $told);
     }
 
     public function testSummarizeSendsTheCatalogSystemPromptToTheProvider(): void
